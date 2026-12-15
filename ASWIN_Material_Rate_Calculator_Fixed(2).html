@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#123b70">
+<title>ASWIN Material Rate Calculator</title>
+<style>
+:root{font-family:Arial,sans-serif;color:#172033;background:#f3f6fb}
+*{box-sizing:border-box}body{margin:0;padding:18px 12px 36px}
+main{max-width:760px;margin:auto}.head{background:#123b70;color:white;padding:22px 18px;border-radius:16px;margin-bottom:16px}
+h1{font-size:23px;margin:0 0 6px}.sub{opacity:.9;font-size:14px}
+.toolbar{display:flex;gap:9px;flex-wrap:wrap;margin:12px 0}
+button{border:0;border-radius:10px;padding:12px 15px;font-weight:700;font-size:14px;cursor:pointer}
+.primary{background:#1265c5;color:white}.secondary{background:#e4edf9;color:#123b70}.danger{background:#ffeded;color:#a32626}
+.item{background:white;border:1px solid #e0e7f0;border-radius:13px;padding:13px;margin:10px 0;box-shadow:0 2px 7px #12223a0a}
+.fields{display:grid;grid-template-columns:1.5fr 1fr 1fr;gap:9px}
+label{display:block;font-size:12px;color:#58657a;margin-bottom:5px}
+input{width:100%;min-width:0;padding:11px 9px;border:1px solid #cbd5e1;border-radius:8px;font-size:16px;background:#fff}
+.amount{display:flex;justify-content:space-between;align-items:center;margin-top:12px;font-weight:700}
+.amount strong{font-size:18px;color:#123b70}
+.remove{padding:7px 10px;font-size:12px}
+.total{background:#123b70;color:white;border-radius:14px;padding:18px;margin-top:16px;display:flex;justify-content:space-between;align-items:center}
+.total strong{font-size:25px}.note{font-size:12px;color:#657187;text-align:center;margin-top:14px}
+@media(max-width:520px){.fields{grid-template-columns:1fr 1fr}.fields .name{grid-column:1/-1}}
+</style>
+</head>
+<body>
+<main>
+  <header class="head">
+    <h1>ASWIN Material Rate Calculator</h1>
+    <div class="sub">Enter material names, quantity and rate to calculate the total.</div>
+  </header>
+  <div class="toolbar">
+    <button class="primary" id="add" type="button">+ Add Material</button>
+    <button class="secondary" id="save" type="button">Save</button>
+    <button class="secondary" id="load" type="button">Load Saved</button>
+    <button class="secondary" id="pdf" type="button">Save PDF</button>
+    <button class="secondary" id="reset" type="button">Clear All</button>
+  </div>
+  <p id="status" class="note" role="status" aria-live="polite">Ready.</p>
+  <section id="items"></section>
+  <div class="total"><span>GRAND TOTAL</span><strong id="grand">₹0.00</strong></div>
+  <p class="note">Amounts are calculated automatically. You can add as many material rows as needed.</p>
+</main>
+<script>
+const itemsEl=document.getElementById('items');
+const grandEl=document.getElementById('grand');
+const money=n=>'₹'+(Number(n)||0).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
+function update(){
+ let total=0;
+ [...itemsEl.children].forEach(card=>{
+   const q=Number(card.querySelector('.qty').value)||0;
+   const r=Number(card.querySelector('.rate').value)||0;
+   const amount=q*r; total+=amount;
+   card.querySelector('.line-total').textContent=money(amount);
+ });
+ grandEl.textContent=money(total);
+}
+
+function getEntries(){
+ return [...itemsEl.children].map(card=>({
+   name:card.querySelector('.material').value,
+   qty:card.querySelector('.qty').value,
+   rate:card.querySelector('.rate').value
+ }));
+}
+
+function saveEntries(){
+ try{
+   localStorage.setItem('aswinMaterialRateCalculator',JSON.stringify(getEntries()));
+   document.getElementById('status').textContent='Saved on this device successfully.';
+ }catch(e){
+   document.getElementById('status').textContent='Could not save. Please check browser storage settings.';
+ }
+}
+
+function loadEntries(){
+ try{
+   const saved=localStorage.getItem('aswinMaterialRateCalculator');
+   if(!saved){
+     document.getElementById('status').textContent='No saved entries found on this device.';
+     return;
+   }
+   const entries=JSON.parse(saved);
+   itemsEl.innerHTML='';
+   entries.forEach(item=>addItem(item.name,item.qty,item.rate));
+   if(entries.length===0)addItem();
+   document.getElementById('status').textContent='Saved entries loaded.';
+ }catch(e){
+   document.getElementById('status').textContent='Could not load saved entries.';
+ }
+}
+function savePDF(){
+ const entries=getEntries();
+ const rows=entries.map((item,i)=>{
+   const q=Number(item.qty)||0, r=Number(item.rate)||0;
+   return `<tr><td>${i+1}</td><td>${escapeHTML(item.name||'-')}</td><td>${q}</td><td>${money(r)}</td><td>${money(q*r)}</td></tr>`;
+ }).join('');
+ const total=entries.reduce((sum,item)=>sum+(Number(item.qty)||0)*(Number(item.rate)||0),0);
+ const w=window.open('','_blank');
+ if(!w){document.getElementById('status').textContent='Please allow pop-ups to save the PDF.';return;}
+ w.document.write(`<!DOCTYPE html><html><head><meta charset="UTF-8"><title>ASWIN Material Rate Calculator</title><style>
+ body{font-family:Arial,sans-serif;padding:28px;color:#172033}h1{color:#123b70;margin-bottom:5px}.sub{color:#58657a;margin-bottom:22px}
+ table{width:100%;border-collapse:collapse}th,td{border:1px solid #cbd5e1;padding:10px;text-align:left}th{background:#eaf1fa;color:#123b70}
+ .total{margin-top:20px;text-align:right;font-size:20px;font-weight:bold;color:#123b70}.foot{margin-top:30px;font-size:11px;color:#657187;text-align:center}
+ @media print{body{padding:0}@page{size:A4;margin:15mm}}
+ </style></head><body><h1>ASWIN Material Rate Calculator</h1><div class="sub">Material Rate Statement</div>
+ <table><thead><tr><th>No.</th><th>Material Name</th><th>Quantity</th><th>Rate</th><th>Amount</th></tr></thead><tbody>${rows}</tbody></table>
+ <div class="total">GRAND TOTAL: ${money(total)}</div><div class="foot">Generated using ASWIN Material Rate Calculator</div>
+ <script>window.onload=()=>{window.print();};<\/script></body></html>`);
+ w.document.close();
+ document.getElementById('status').textContent='PDF print window opened. Choose Save as PDF.';
+}
+function escapeHTML(value){return String(value).replace(/[&<>\"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',"'":'&#39;'}[ch]));}
+
+function addItem(name='',qty='1',rate=''){
+ const card=document.createElement('article');card.className='item';
+ card.innerHTML=`
+ <div class="fields">
+  <div class="name"><label>Material Name</label><input class="material" type="text" placeholder="Type material name"></div>
+  <div><label>Quantity</label><input class="qty" type="number" min="0" step="any" value="1" inputmode="decimal"></div>
+  <div><label>Rate (₹)</label><input class="rate" type="number" min="0" step="any" placeholder="Enter rate" inputmode="decimal"></div>
+ </div>
+ <div class="amount"><span>Amount: <strong class="line-total">₹0.00</strong></span><button class="danger remove" type="button">Remove</button></div>`;
+ card.querySelector('.material').value=name;
+ card.querySelector('.qty').value=qty;
+ card.querySelector('.rate').value=rate;
+ card.querySelectorAll('input').forEach(input=>input.addEventListener('input',update));
+ card.querySelector('.remove').addEventListener('click',()=>{card.remove();update()});
+ itemsEl.appendChild(card);update();
+}
+document.getElementById('add').addEventListener('click',()=>addItem());
+document.getElementById('save').addEventListener('click',saveEntries);
+document.getElementById('load').addEventListener('click',loadEntries);
+document.getElementById('pdf').addEventListener('click',savePDF);
+document.getElementById('reset').addEventListener('click',()=>{
+ if(confirm('Clear all material entries?')){itemsEl.innerHTML='';addItem();}
+});
+addItem();
+</script>
+</body>
+</html>
